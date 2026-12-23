@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ExpenseTrackerAPI.Api/ExpenseTrackerAPI.Api.csproj" />
+    <Project Path="src/ExpenseTrackerAPI.Contracts/ExpenseTrackerAPI.Contracts.csproj" />
+    <Project Path="src/ExpenseTrackerAPI.Domain/ExpenseTrackerAPI.Domain.csproj" />
+    <Project Path="src/ExpenseTrackerAPI.Infrastructure/ExpenseTrackerAPI.Infrastructure.csproj" />
+    <Project Path="src/ExpenseTrackerAPI.Service/ExpenseTrackerAPI.Service.csproj" />
+    <Project Path="src/ExpenseTrackerAPI.Utilities/ExpenseTrackerAPI.Utilities.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ExpenseTrackerAPI.Tests/ExpenseTrackerAPI.Tests.csproj" />
+  </Folder>
+</Solution>

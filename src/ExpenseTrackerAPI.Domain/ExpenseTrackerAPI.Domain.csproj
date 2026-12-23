@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Only for the shared enums (PaymentMethod, BudgetPeriod). -->
+    <ProjectReference Include="..\ExpenseTrackerAPI.Contracts\ExpenseTrackerAPI.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

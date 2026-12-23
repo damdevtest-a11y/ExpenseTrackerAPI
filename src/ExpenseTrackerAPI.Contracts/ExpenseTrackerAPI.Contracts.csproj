@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The API's request and response shapes. No package or project references, so the
+       MAUI app can reference this project as-is and share the exact same classes. -->
+  <PropertyGroup>
+    <RootNamespace>ExpenseTrackerAPI.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>
