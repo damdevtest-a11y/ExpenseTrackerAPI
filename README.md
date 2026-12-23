@@ -111,6 +111,17 @@ All under `/api/v1`.
 
 Workspace isolation is enforced in `ExpenseDbContext`: reads are filtered to the caller's workspace, and saving into another one throws.
 
+## Hosting on MonsterASP.NET
+
+`.github/workflows/deploy-monsterasp.yml` tests and deploys every push to `main`, once the repository has these (**Settings → Secrets and variables → Actions**). Both are on the website's **Deploy** page, after WebDeploy is enabled there.
+
+| | |
+|---|---|
+| Variable `MONSTERASP_SITE` | The website's ID, such as `site1234`. Without it nothing is deployed. The deployment deletes everything else on that website except `logs`. |
+| Secret `MONSTERASP_PASSWORD` | The WebDeploy password |
+
+The settings above go in the website's own environment variables, never in the repository.
+
 ## Hosting on Linux
 
 Receipt photos use SkiaSharp, whose Linux files are a separate package. Add `SkiaSharp.NativeAssets.Linux.NoDependencies`, in the same version as `SkiaSharp`, to the `Service` project.

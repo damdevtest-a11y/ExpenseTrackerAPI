@@ -1,0 +1,54 @@
+name: Deploy to MonsterASP.NET
+
+# Runs once the repository has the variable MONSTERASP_SITE, such as site1234. See Hosting in the README.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    if: vars.MONSTERASP_SITE != ''
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test ExpenseTrackerAPI.slnx -c Release
+
+      - name: Publish
+        run: |
+          dotnet publish src/ExpenseTrackerAPI.Api -c Release -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # 300 MB that the host has no use for: other systems' files, and SkiaSharp's debugging files.
+          Get-ChildItem publish/runtimes | Where-Object Name -notin 'win', 'win-x86', 'win-x64' | Remove-Item -Recurse
+          Remove-Item publish/runtimes/*/native/*.pdb
+
+      # Files of an older version are removed, except logs. AppOffline stops the app first, because a running
+      # one keeps its files locked.
+      - name: Deploy
+        shell: powershell
+        env:
+          SITE: ${{ vars.MONSTERASP_SITE }}
+          PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          $tool = "$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe" |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $tool) { throw "Web Deploy isn't on this machine." }
+          if (-not $env:PASSWORD) { throw "The secret MONSTERASP_PASSWORD isn't set." }
+          $address = "https://$env:SITE.siteasp.net:8172/msdeploy.axd?site=$env:SITE"
+          & $tool -verb:sync "-source:contentPath='$env:GITHUB_WORKSPACE\publish'" `
+            "-dest:contentPath='$env:SITE',computerName='$address',userName='$env:SITE',password='$env:PASSWORD',authType='Basic',includeAcls='False'" `
+            "-skip:objectName=dirPath,absolutePath=\\logs$" `
+            -enableRule:AppOffline -retryAttempts:5 -retryInterval:3000
+          if ($LASTEXITCODE -ne 0) { throw "Web Deploy failed with exit code $LASTEXITCODE." }
