@@ -20,6 +20,7 @@ public interface IAuthService
     Task<ServiceResult<AuthResponse>> LoginAsync(LoginRequest request);
     Task<ServiceResult<AuthResponse>> RefreshAsync(string? refreshToken);
     Task<ServiceResult<bool>> LogoutAsync(Guid? sessionId, string? refreshToken);
+    Task<bool> IsForAnotherSessionAsync(Guid sessionId, string refreshToken);
     Task<ServiceResult<bool>> ChangePasswordAsync(ChangePasswordRequest request);
     Task<ServiceResult<bool>> ForgotPasswordAsync(ForgotPasswordRequest request);
     Task<ServiceResult<bool>> ResetPasswordAsync(ResetPasswordRequest request);

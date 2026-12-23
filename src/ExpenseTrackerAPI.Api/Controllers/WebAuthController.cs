@@ -30,13 +30,13 @@ public sealed class WebAuthController : ApiControllerBase
     [HttpPost("login")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<ApiResponse<AuthResponse>>> Login(LoginRequest request) =>
-        ReplyWithCookie(await _auth.LoginAsync(request));
+        await SignInAsync(await _auth.LoginAsync(request));
 
     /// <summary>Finish signing up from a browser: like auth/verify-email, with the refresh token in a cookie. Needs the header X-Web-Client.</summary>
     [HttpPost("verify-email")]
     [EnableRateLimiting(RateLimitPolicies.EmailCodes)]
     public async Task<ActionResult<ApiResponse<AuthResponse>>> VerifyEmail(VerifyEmailRequest request) =>
-        ReplyWithCookie(await _auth.VerifyEmailAsync(request));
+        await SignInAsync(await _auth.VerifyEmailAsync(request));
 
     /// <summary>Swap the cookie's refresh token for new tokens. Takes no body. Needs the header X-Web-Client.</summary>
     [HttpPost("refresh")]
@@ -45,19 +45,37 @@ public sealed class WebAuthController : ApiControllerBase
         // A refusal leaves the cookie alone: a newer login may have replaced it meanwhile.
         ReplyWithCookie(await _auth.RefreshAsync(Request.Cookies[CookieName]));
 
-    /// <summary>End the cookie's session and remove the cookie. Takes no body. Needs the header X-Web-Client.</summary>
+    /// <summary>End the access token's session, or the cookie's if no valid access token is sent. The cookie is removed unless it belongs to another session. Takes no body. Needs the header X-Web-Client.</summary>
     [HttpPost("logout")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<ActionResult<ApiResponse<bool>>> Logout()
     {
         var refreshToken = Request.Cookies[CookieName];
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            refreshToken = null;
+
+        // All tabs share the cookie, so another tab may have logged in since. That login stays.
+        if (SessionId is { } sessionId && refreshToken != null && await _auth.IsForAnotherSessionAsync(sessionId, refreshToken))
+            refreshToken = null;
+
         // The browser drops an expired cookie by itself, so having none means already logged out.
-        var result = SessionId == null && string.IsNullOrWhiteSpace(refreshToken)
+        var result = SessionId == null && refreshToken == null
             ? ServiceResult<bool>.Ok(true, "Logged out.")
             : await _auth.LogoutAsync(SessionId, refreshToken);
 
-        Response.Cookies.Delete(CookieName, CookieFor(null));
+        if (refreshToken != null)
+            Response.Cookies.Delete(CookieName, CookieFor(null));
         return Reply(result);
+    }
+
+    // The new cookie replaces the old one, so nothing could log the old session out any more: end it.
+    private async Task<ActionResult<ApiResponse<AuthResponse>>> SignInAsync(ServiceResult<AuthResponse> result)
+    {
+        var replaced = Request.Cookies[CookieName];
+        if (result.Success && !string.IsNullOrWhiteSpace(replaced))
+            await _auth.LogoutAsync(null, replaced);
+
+        return ReplyWithCookie(result);
     }
 
     private ActionResult<ApiResponse<AuthResponse>> ReplyWithCookie(ServiceResult<AuthResponse> result)

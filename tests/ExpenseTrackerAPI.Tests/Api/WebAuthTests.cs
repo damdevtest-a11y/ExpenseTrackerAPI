@@ -14,16 +14,16 @@ public sealed class WebAuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private ApiClient Anonymous => new(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
 
-    private Task<Reply<T>> SendAsync<T>(string action, object? body = null, string? cookie = null)
+    private Task<Reply<T>> SendAsync<T>(string action, object? body = null, string? cookie = null, string? accessToken = null)
     {
         var headers = new List<(string, string)> { (RequireWebClientHeaderAttribute.HeaderName, "1") };
         if (cookie != null)
             headers.Add(("Cookie", $"{WebAuthController.CookieName}={cookie}"));
-        return Anonymous.SendAsync<T>(HttpMethod.Post, "auth/web/" + action, body, [.. headers]);
+        return Anonymous.With(accessToken).SendAsync<T>(HttpMethod.Post, "auth/web/" + action, body, [.. headers]);
     }
 
-    private Task<Reply<AuthResponse>> LogInAsync(string email, string password = ApiClient.Password) =>
-        SendAsync<AuthResponse>("login", new LoginRequest { Email = email, Password = password });
+    private Task<Reply<AuthResponse>> LogInAsync(string email, string password = ApiClient.Password, string? cookie = null) =>
+        SendAsync<AuthResponse>("login", new LoginRequest { Email = email, Password = password }, cookie);
 
     private Task<Reply<AuthResponse>> RefreshAsync(string? cookie) => SendAsync<AuthResponse>("refresh", cookie: cookie);
 
@@ -156,6 +156,68 @@ public sealed class WebAuthTests(ApiFactory factory) : IClassFixture<ApiFactory>
         // Again, and with no cookie left.
         (await SendAsync<bool>("logout", cookie: cookie)).Expect(HttpStatusCode.OK);
         (await SendAsync<bool>("logout")).Expect(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Logout_with_an_access_token_leaves_another_sessions_cookie_alone()
+    {
+        var a = await ApiClient.RegisterAsync(factory);
+        var b = await ApiClient.RegisterAsync(factory);
+        var loginA = await LogInAsync(a.Email);
+        var cookieB = Token(await LogInAsync(b.Email));
+
+        var reply = (await SendAsync<bool>("logout", cookie: cookieB, accessToken: loginA.Data.AccessToken)).Expect(HttpStatusCode.OK);
+
+        Assert.False(reply.Headers.Contains("Set-Cookie"));
+        (await a.With(loginA.Data.AccessToken).GetAsync<MeResponse>("me")).Expect(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(Token(loginA))).Expect(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(cookieB)).Expect(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Logout_with_the_access_token_of_the_cookies_session_removes_the_cookie()
+    {
+        var user = await ApiClient.RegisterAsync(factory);
+        var login = await LogInAsync(user.Email);
+
+        var reply = (await SendAsync<bool>("logout", cookie: Token(login), accessToken: login.Data.AccessToken)).Expect(HttpStatusCode.OK);
+
+        Assert.Contains("expires=thu, 01 jan 1970", SetCookie(reply.Headers).ToLowerInvariant());
+        (await RefreshAsync(Token(login))).Expect(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Logging_in_ends_the_session_the_cookie_held()
+    {
+        var a = await ApiClient.RegisterAsync(factory);
+        var b = await ApiClient.RegisterAsync(factory);
+        var loginA = await LogInAsync(a.Email);
+        var cookieA = Token(loginA);
+
+        // A refused login changes nothing.
+        (await LogInAsync(b.Email, "Wrong-pass-1", cookieA)).Expect(HttpStatusCode.Unauthorized);
+        (await a.With(loginA.Data.AccessToken).GetAsync<MeResponse>("me")).Expect(HttpStatusCode.OK);
+
+        var loginB = (await LogInAsync(b.Email, cookie: cookieA)).Expect(HttpStatusCode.OK);
+        (await a.With(loginA.Data.AccessToken).GetAsync<MeResponse>("me")).Expect(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(cookieA)).Expect(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(Token(loginB))).Expect(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Verifying_an_email_ends_the_session_the_cookie_held()
+    {
+        var a = await ApiClient.RegisterAsync(factory);
+        var cookieA = Token(await LogInAsync(a.Email));
+        var email = ApiClient.NewEmail();
+        (await Anonymous.PostAsync<bool>("auth/register", new RegisterRequest { Email = email, Password = ApiClient.Password, FullName = "Web User" }))
+            .Expect(HttpStatusCode.Created);
+        var code = await factory.Emails.CodeAsync(email, 1, EmailTemplates.VerifyEmailSubject);
+
+        var reply = (await SendAsync<AuthResponse>("verify-email", new VerifyEmailRequest { Email = email, Code = code }, cookieA)).Expect(HttpStatusCode.OK);
+
+        (await RefreshAsync(cookieA)).Expect(HttpStatusCode.Unauthorized);
+        (await RefreshAsync(Token(reply))).Expect(HttpStatusCode.OK);
     }
 
     [Fact]

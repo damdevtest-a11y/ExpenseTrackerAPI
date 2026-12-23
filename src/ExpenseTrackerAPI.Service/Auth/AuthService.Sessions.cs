@@ -102,6 +102,13 @@ public partial class AuthService
         return ServiceResult<bool>.Ok(true, "Logged out.");
     }
 
+    // False for a token that no session knows.
+    public Task<bool> IsForAnotherSessionAsync(Guid sessionId, string refreshToken)
+    {
+        var hash = SecureTokens.Hash(refreshToken.Trim());
+        return _db.UserSessions.AnyAsync(s => s.Id != sessionId && (s.RefreshTokenHash == hash || s.PreviousRefreshTokenHash == hash));
+    }
+
     // One statement rather than a tracked save: ending a session must win over a refresh that
     // is swapping its token at the same moment.
     private Task EndSessionAsync(Guid sessionId, DateTime now) =>

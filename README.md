@@ -61,6 +61,8 @@ Every reply has the same shape, errors included. `message` can be shown to the u
 
 A website uses the `auth/web/` versions of login, verify-email, refresh and logout. They keep the refresh token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, which page scripts can't read, and `refreshToken` in the reply is empty. Every call needs the header `X-Web-Client: 1`; refresh and logout take no body. The API has no CORS, so the website must forward `/api` from its own address, and that address goes in `ForwardedHeaders:KnownProxies`.
 
+All tabs of a browser share the cookie. Logging in ends the session the cookie held before. Logout ends the cookie's session, or, when a valid access token is sent, only that token's session: a cookie that belongs to another session is left alone. A slow reply to a logout can still remove the cookie of a login made meanwhile, so the website must send login, verify-email, refresh and logout one at a time across its tabs.
+
 ## Deleted accounts
 
 A deleted account is closed at once and kept for 30 days (`Users.DeletedAt`). `ErasureWorker` then erases it and everything in it: it checks when the API starts and every hour after that, so an API that is off erases late, not never. There is no way to reopen an account in between. Database backups are not touched.
